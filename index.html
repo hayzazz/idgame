@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Corridor Consult – ID Edition 🇦🇺</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #08112a;
+    font-family: 'DM Sans', sans-serif;
+    color: #e0e8f5;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #app {
+    width: 700px;
+    max-width: 100vw;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: #0a1628;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* ── HUD ── */
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background: rgba(8,17,42,0.95);
+    border-bottom: 1px solid rgba(60,110,200,0.3);
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  #hud .title { font-size: 13px; font-weight: 600; color: #b0c8e8; letter-spacing: 0.5px; }
+  #hud .score { font-family: 'Space Mono', monospace; font-size: 13px; color: #5ec9a0; letter-spacing: 1px; }
+  #hud .qcount { font-family: 'Space Mono', monospace; font-size: 12px; color: #7090b0; }
+
+  /* ── CANVAS ── */
+  canvas {
+    display: block;
+    width: 100%;
+    height: 200px;
+    flex-shrink: 0;
+    image-rendering: pixelated;
+  }
+
+  /* ── CONSULT AREA ── */
+  #consult-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 18px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 160px;
+    max-height: 280px;
+  }
+
+  .bubble {
+    background: rgba(20, 40, 90, 0.65);
+    border: 1px solid rgba(60, 110, 200, 0.3);
+    border-radius: 12px;
+    padding: 12px 15px;
+    animation: fadeSlide 0.35s ease both;
+  }
+  .bubble.scenario { border-color: rgba(80, 180, 140, 0.3); background: rgba(15, 55, 45, 0.55); }
+  .bubble.question-bub { border-color: rgba(120, 150, 255, 0.35); background: rgba(25, 35, 80, 0.6); }
+
+  @keyframes fadeSlide {
+    from { opacity: 0; transform: translateY(10px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .bubble .speaker {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+    color: #7eb8f7;
+  }
+  .bubble.scenario .speaker { color: #5ecfa0; }
+  .bubble.question-bub .speaker { color: #a090f0; }
+  .bubble p { font-size: 13.5px; line-height: 1.65; color: #c5d5ec; }
+  .bubble strong { color: #e0ecff; font-weight: 600; }
+
+  .badge {
+    display: inline-block;
+    font-size: 9px;
+    padding: 2px 7px;
+    border-radius: 20px;
+    margin-left: 6px;
+    font-weight: 700;
+    vertical-align: middle;
+    letter-spacing: 0.5px;
+    background: rgba(50,170,90,0.2);  
+    color: #70e0a0; 
+    border: 1px solid rgba(50,170,90,0.3);
+  }
+
+  /* ── CHOICES ── */
+  #choices {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 18px;
+    flex-shrink: 0;
+  }
+
+  .choice-btn {
+    background: rgba(18, 35, 75, 0.8);
+    border: 1px solid rgba(60, 110, 200, 0.35);
+    border-radius: 10px;
+    padding: 11px 13px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12.5px;
+    color: #b5c8e5;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    line-height: 1.45;
+  }
+  .choice-btn:hover:not(:disabled) {
+    background: rgba(40, 80, 170, 0.55);
+    border-color: rgba(120, 170, 255, 0.6);
+    color: #e8f0ff;
+  }
+  .choice-btn.correct  { background: rgba(20,100,55,0.75);  border-color: #3ecf80; color: #90f0c0 !important; cursor: default; }
+  .choice-btn.wrong    { background: rgba(120,25,25,0.75);  border-color: #e04444; color: #f09090 !important; cursor: default; }
+  .choice-btn.reveal   { background: rgba(20,50,35,0.4);    border-color: rgba(60,180,100,0.25); color: #7090a0 !important; cursor: default; }
+  .choice-btn:disabled { cursor: default; }
+
+  /* ── FEEDBACK ── */
+  #feedback {
+    padding: 0 18px 8px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #9ab0cc;
+    display: none;
+    flex-shrink: 0;
+    animation: fadeSlide 0.3s ease;
+  }
+  #feedback strong { font-weight: 600; }
+  #feedback .correct-label { color: #4ecf8a; }
+  #feedback .wrong-label   { color: #e25555; }
+
+  /* ── NEXT BUTTON ── */
+  #next-btn {
+    margin: 0 18px 14px;
+    background: rgba(50, 100, 220, 0.8);
+    border: none;
+    border-radius: 10px;
+    padding: 12px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #e8f0ff;
+    cursor: pointer;
+    transition: background 0.2s;
+    display: none;
+    flex-shrink: 0;
+  }
+  #next-btn:hover { background: rgba(70, 130, 255, 0.9); }
+
+  /* ── START SCREEN ── */
+  #start-screen {
+    position: absolute;
+    inset: 0;
+    background: #0a1628;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    padding: 36px;
+    text-align: center;
+    z-index: 200;
+  }
+  #start-screen .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: #4a80c0;
+    text-transform: uppercase;
+    margin-bottom: -8px;
+  }
+  #start-screen h1 {
+    font-family: 'Space Mono', monospace;
+    font-size: 26px;
+    color: #7eb8f7;
+    line-height: 1.35;
+  }
+  #start-screen h1 span { color: #4ecf8a; }
+  #start-screen .sub {
+    font-size: 14px;
+    color: #7090b0;
+    max-width: 400px;
+    line-height: 1.65;
+  }
+  
+  .diff-buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-top: 15px;
+    flex-wrap: wrap;
+  }
+  
+  .start-btn {
+    background: rgba(50,100,220,0.85);
+    border: none;
+    border-radius: 12px;
+    padding: 12px 24px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #e8f0ff;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+  }
+  .start-btn:hover { background: rgba(70,130,255,0.9); transform: translateY(-1px); }
+  .start-btn:active { transform: translateY(0); }
+  
+  .disclaimer {
+    font-size: 10px;
+    color: #405070;
+    max-width: 380px;
+    line-height: 1.5;
+    margin-top: 20px;
+  }
+
+  /* ── END SCREEN ── */
+  #end-screen {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: #0a1628;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 36px;
+    text-align: center;
+    z-index: 200;
+  }
+  #end-screen h2 {
+    font-family: 'Space Mono', monospace;
+    font-size: 14px;
+    letter-spacing: 3px;
+    color: #4a80c0;
+    text-transform: uppercase;
+  }
+  .big-score {
+    font-family: 'Space Mono', monospace;
+    font-size: 70px;
+    font-weight: 700;
+    line-height: 1;
+    color: #4ecf8a;
+  }
+  .big-score.mid  { color: #e0c050; }
+  .big-score.low  { color: #e05555; }
+  .grade-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 13px;
+    color: #7eb8f7;
+    letter-spacing: 1px;
+  }
+  .end-msg {
+    font-size: 13.5px;
+    color: #8098b8;
+    max-width: 360px;
+    line-height: 1.65;
+  }
+  .score-bar {
+    width: 280px;
+    height: 8px;
+    background: rgba(30,55,100,0.8);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .score-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 0.8s ease;
+    background: #4ecf8a;
+  }
+
+  /* scrollbar */
+  #consult-area::-webkit-scrollbar { width: 4px; }
+  #consult-area::-webkit-scrollbar-track { background: transparent; }
+  #consult-area::-webkit-scrollbar-thumb { background: rgba(60,110,200,0.3); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<script src="questions.js"></script>
+
+<div id="app">
+  <div id="start-screen">
+    <div class="logo">Australian Hospital</div>
+    <h1>Corridor Consult<br><span>ID Edition</span> 🇦🇺</h1>
+    <p class="sub">Select your roster level. Complete 10 random consults based on Australian guidelines.</p>
+    
+    <div class="diff-buttons">
+      <button class="start-btn" onclick="startGame('JMO')">JMO Level</button>
+      <button class="start-btn" onclick="startGame('ID Registrar')">ID Registrar</button>
+      <button class="start-btn" onclick="startGame('ID Consultant')">ID Consultant</button>
+    </div>
+
+    <p class="disclaimer">Educational tool only. Not for clinical decision-making.</p>
+  </div>
+
+  <div id="hud">
+    <div class="title" id="diff-title">🏥 Corridor Consult</div>
+    <div class="score" id="score-display">SCORE: 0</div>
+    <div class="qcount" id="q-display">Q —/10</div>
+  </div>
+
+  <canvas id="scene" width="700" height="200"></canvas>
+
+  <div id="consult-area"></div>
+
+  <div id="feedback"></div>
+
+  <div id="choices"></div>
+
+  <button id="next-btn" onclick="nextQuestion()">Next Consult →</button>
+
+  <div id="end-screen">
+    <h2>Shift Complete</h2>
+    <div class="big-score" id="final-score">0/10</div>
+    <div class="score-bar"><div class="score-fill" id="score-fill" style="width:0%"></div></div>
+    <div class="grade-label" id="grade-label"></div>
+    <p class="end-msg" id="end-msg"></p>
+    <button class="start-btn" style="margin-top:15px;" onclick="restartGame()">Start New Shift</button>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// GAME STATE
+// ─────────────────────────────────────────────
+let score = 0, qIndex = 0, answered = false, gameActive = false;
+let questions = [];
+let frameId = null;
+let currentDifficulty = "";
+
+// ─────────────────────────────────────────────
+// CANVAS / ANIMATION STATE
+// ─────────────────────────────────────────────
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+
+let doctor  = { x: 60,  y: 148, dir: 1,  frame: 0, tick: 0, state: 'walk', walking: true };
+let consult = { x: 750, y: 148, dir: -1, frame: 0, tick: 0, visible: false, walking: false };
+let consultApproaching = false;
+
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ─────────────────────────────────────────────
+// GAME FLOW
+// ─────────────────────────────────────────────
+function startGame(difficulty) {
+  currentDifficulty = difficulty;
+  document.getElementById('start-screen').style.display = 'none';
+  document.getElementById('end-screen').style.display   = 'none';
+  document.getElementById('diff-title').textContent = `🏥 ${difficulty} Rounds`;
+  
+  // Pull from our external JS file
+  let pool = [...gameScenarios[difficulty]];
+  questions = shuffle(pool).slice(0, 10);
+  
+  score = 0; qIndex = 0; gameActive = true;
+  doctor  = { x: 60,  y: 148, dir: 1,  frame: 0, tick: 0, state: 'walk', walking: true };
+  consult = { x: 750, y: 148, dir: -1, frame: 0, tick: 0, visible: false, walking: false };
+  consultApproaching = false;
+  if (frameId) cancelAnimationFrame(frameId);
+  animate();
+  loadQuestion();
+}
+
+function restartGame() {
+  document.getElementById('end-screen').style.display = 'none';
+  document.getElementById('consult-area').innerHTML   = '';
+  document.getElementById('choices').innerHTML         = '';
+  document.getElementById('feedback').style.display   = 'none';
+  document.getElementById('next-btn').style.display   = 'none';
+  document.getElementById('start-screen').style.display = 'flex';
+}
+
+function loadQuestion() {
+  answered = false;
+  const q = questions[qIndex];
+  document.getElementById('score-display').textContent = `SCORE: ${score}`;
+  document.getElementById('q-display').textContent     = `Q ${qIndex + 1}/${questions.length}`;
+  document.getElementById('feedback').style.display    = 'none';
+  document.getElementById('next-btn').style.display    = 'none';
+  document.getElementById('choices').innerHTML         = '';
+  document.getElementById('consult-area').innerHTML    = '';
+
+  doctor.walking = true; doctor.state = 'walk';
+  consult = { x: 750, y: 148, dir: -1, frame: 0, tick: 0, visible: true, walking: true };
+  consultApproaching = true;
+
+  setTimeout(() => {
+    showConsultBubbles(q);
+  }, 1300);
+}
+
+function showConsultBubbles(q) {
+  const area = document.getElementById('consult-area');
+  area.innerHTML = `
+    <div class="bubble">
+      <div class="speaker">Colleague <span class="badge">${currentDifficulty}</span></div>
+      <p>Hey, quick corridor consult — <strong>${q.syndrome}</strong>.</p>
+    </div>`;
+  setTimeout(() => {
+    area.innerHTML += `
+      <div class="bubble scenario">
+        <div class="speaker">Clinical Scenario</div>
+        <p>${q.scenario}</p>
+      </div>`;
+    area.scrollTop = area.scrollHeight;
+    setTimeout(() => {
+      area.innerHTML += `
+        <div class="bubble question-bub">
+          <div class="speaker">Question</div>
+          <p>${q.question}</p>
+        </div>`;
+      area.scrollTop = area.scrollHeight;
+      renderChoices(q);
+    }, 600);
+  }, 500);
+}
+
+function renderChoices(q) {
+  const div = document.getElementById('choices');
+  const opts = q.choices.map((c, i) => ({ text: c, idx: i }));
+  
+  // Randomize choice order
+  shuffle(opts).forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = opt.text;
+    btn.onclick = () => checkAnswer(opt.idx, q, opts);
+    div.appendChild(btn);
+  });
+}
+
+function checkAnswer(chosen, q, opts) {
+  if (answered) return;
+  answered = true;
+  const correct = (chosen === q.correct);
+  if (correct) score++;
+
+  document.querySelectorAll('.choice-btn').forEach((btn) => {
+    btn.disabled = true;
+    // Find matching original index
+    const thisOpt = opts.find(o => o.text === btn.textContent);
+    
+    if (thisOpt.idx === q.correct) btn.className = 'choice-btn correct';
+    else if (thisOpt.idx === chosen && !correct) btn.className = 'choice-btn wrong';
+    else btn.className = 'choice-btn reveal';
+  });
+
+  const fb = document.getElementById('feedback');
+  fb.style.display = 'block';
+  fb.innerHTML = `<strong class="${correct ? 'correct-label' : 'wrong-label'}">${correct ? '✓ Correct!' : '✗ Not quite.'}</strong> ${q.explanation}`;
+  document.getElementById('next-btn').style.display = 'block';
+  document.getElementById('score-display').textContent = `SCORE: ${score}`;
+
+  if (correct) {
+    doctor.state = 'celebrate';
+    setTimeout(() => { doctor.state = 'idle'; }, 1400);
+  } else {
+    doctor.state = 'shake';
+    setTimeout(() => { doctor.state = 'idle'; }, 1000);
+  }
+}
+
+function nextQuestion() {
+  qIndex++;
+  consult.visible = false; consult.walking = false;
+  consultApproaching = false;
+  if (qIndex >= questions.length) { endGame(); return; }
+  doctor.x = 60; doctor.walking = true; doctor.state = 'walk';
+  document.getElementById('consult-area').innerHTML = '';
+  document.getElementById('choices').innerHTML      = '';
+  document.getElementById('feedback').style.display = 'none';
+  document.getElementById('next-btn').style.display = 'none';
+  loadQuestion();
+}
+
+function endGame() {
+  gameActive = false;
+  cancelAnimationFrame(frameId);
+  document.getElementById('choices').innerHTML      = '';
+  document.getElementById('feedback').style.display = 'none';
+  document.getElementById('next-btn').style.display = 'none';
+  document.getElementById('consult-area').innerHTML = '';
+
+  const pct = (score / questions.length) * 100;
+  const es  = document.getElementById('end-screen');
+  const fs  = document.getElementById('final-score');
+  const sf  = document.getElementById('score-fill');
+  const gl  = document.getElementById('grade-label');
+  const em  = document.getElementById('end-msg');
+
+  es.style.display = 'flex';
+  fs.textContent   = `${score}/${questions.length}`;
+  fs.className     = 'big-score' + (score >= 7 ? '' : score >= 4 ? ' mid' : ' low');
+
+  setTimeout(() => { sf.style.width = pct + '%'; }, 200);
+
+  gl.textContent = `${pct}% Complete`;
+  em.textContent = "Great job managing the wards. Review any missed scenarios for your clinical reasoning.";
+}
+
+// ─────────────────────────────────────────────
+// ANIMATION LOOP (Preserved exactly from original)
+// ─────────────────────────────────────────────
+function animate() {
+  if (!gameActive) return;
+  frameId = requestAnimationFrame(animate);
+  ctx.clearRect(0, 0, 700, 200);
+  drawHospitalScene();
+  updateEntities();
+  if (consult.visible) drawPerson(consult, '#e8c040', '#c09020', '#3a2a10');
+  drawPerson(doctor, '#f0f8ff', '#4a9a75', '#234a38');
+}
+
+function updateEntities() {
+  if (doctor.walking && doctor.x < 320) doctor.x += 0.7;
+  doctor.tick++;
+  if (doctor.tick % 9 === 0 && doctor.state === 'walk') doctor.frame = (doctor.frame + 1) % 4;
+
+  if (consultApproaching && consult.visible) {
+    consult.tick++;
+    if (consult.tick % 9 === 0) consult.frame = (consult.frame + 1) % 4;
+    if (consult.x > doctor.x + 90) {
+      consult.x -= 1.4;
+    } else {
+      consultApproaching = false;
+      consult.walking    = false;
+      doctor.walking     = false;
+      doctor.state       = 'idle';
+    }
+  }
+}
+
+// ─────────────────────────────────────────────
+// DRAWING (Preserved exactly from original)
+// ─────────────────────────────────────────────
+function drawHospitalScene() {
+  const floorGrad = ctx.createLinearGradient(0, 150, 0, 200);
+  floorGrad.addColorStop(0, '#16294a');
+  floorGrad.addColorStop(1, '#0d1e38');
+  ctx.fillStyle = floorGrad;
+  ctx.fillRect(0, 0, 700, 200);
+  ctx.fillStyle = '#0e1f3c';
+  ctx.fillRect(0, 0, 700, 155);
+  ctx.fillStyle = '#1e3560';
+  ctx.fillRect(0, 152, 700, 4);
+  ctx.fillStyle = '#1a2e50';
+  ctx.fillRect(0, 0, 700, 18);
+  for (let lx = 80; lx < 700; lx += 130) {
+    ctx.fillStyle = 'rgba(200, 220, 255, 0.12)';
+    ctx.fillRect(lx - 30, 0, 60, 18);
+    ctx.fillStyle = 'rgba(200, 220, 255, 0.5)';
+    ctx.fillRect(lx - 20, 14, 40, 4);
+    ctx.fillStyle = 'rgba(180, 210, 255, 0.04)';
+    ctx.beginPath();
+    ctx.moveTo(lx - 20, 18);
+    ctx.lineTo(lx - 60, 155);
+    ctx.lineTo(lx + 60, 155);
+    ctx.lineTo(lx + 20, 18);
+    ctx.fill();
+  }
+  for (let dx = 60; dx < 700; dx += 160) {
+    ctx.fillStyle = '#0d1e3a';
+    ctx.fillRect(dx, 50, 55, 102);
+    ctx.strokeStyle = 'rgba(60,110,200,0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(dx, 50, 55, 102);
+    ctx.fillStyle = 'rgba(60,110,200,0.15)';
+    ctx.fillRect(dx + 6, 55, 43, 10);
+    ctx.fillStyle = 'rgba(120,180,255,0.35)';
+    ctx.fillRect(dx + 8, 57, 28, 6);
+    ctx.fillStyle = 'rgba(180,200,240,0.4)';
+    ctx.beginPath();
+    ctx.arc(dx + 48, 103, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(60,110,200,0.18)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, 45); ctx.lineTo(700, 45); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, 135); ctx.lineTo(700, 135); ctx.stroke();
+  ctx.strokeStyle = 'rgba(30,70,140,0.2)';
+  ctx.lineWidth = 0.5;
+  for (let tx = 0; tx < 700; tx += 50) {
+    ctx.beginPath(); ctx.moveTo(tx, 155); ctx.lineTo(tx, 200); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(0, 177); ctx.lineTo(700, 177); ctx.stroke();
+}
+
+function drawPerson(ent, coatColor, hairColor, shoeColor) {
+  ctx.save();
+  const { x, y, dir, frame, state } = ent;
+  let tx = x, ty = y;
+  const shakeX = (state === 'shake') ? Math.sin(Date.now() / 50) * 3 : 0;
+  const bob     = (state === 'walk') ? Math.sin(frame * Math.PI / 2) * 2.5 : 0;
+  if (dir === -1) {
+    ctx.translate(tx + shakeX + 16, ty + bob);
+    ctx.scale(-1, 1);
+  } else {
+    ctx.translate(tx + shakeX, ty + bob);
+  }
+  const S = 1.1;
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(12 * S, 52 * S, 11 * S, 4 * S, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const legSwing = (state === 'walk') ? Math.sin(frame * Math.PI / 2) * 6 : 0;
+  ctx.fillStyle = '#2a4070';
+  ctx.save(); ctx.translate(8 * S, 34 * S); ctx.rotate((legSwing * Math.PI) / 180); ctx.fillRect(-3 * S, 0, 6 * S, 16 * S); ctx.restore();
+  ctx.save(); ctx.translate(16 * S, 34 * S); ctx.rotate((-legSwing * Math.PI) / 180); ctx.fillRect(-3 * S, 0, 6 * S, 16 * S); ctx.restore();
+  ctx.fillStyle = shoeColor;
+  ctx.save(); ctx.translate(8 * S, 34 * S); ctx.rotate((legSwing * Math.PI) / 180); ctx.fillRect(-4 * S, 14 * S, 8 * S, 5 * S); ctx.restore();
+  ctx.save(); ctx.translate(16 * S, 34 * S); ctx.rotate((-legSwing * Math.PI) / 180); ctx.fillRect(-4 * S, 14 * S, 8 * S, 5 * S); ctx.restore();
+  ctx.fillStyle = coatColor;
+  ctx.fillRect(3 * S, 14 * S, 18 * S, 22 * S);
+  ctx.fillStyle = 'rgba(200,220,255,0.15)';
+  ctx.fillRect(3 * S, 14 * S, 5 * S, 12 * S);
+  ctx.fillRect(16 * S, 14 * S, 5 * S, 12 * S);
+  const armSwing = (state === 'walk') ? Math.sin(frame * Math.PI / 2) * 5 : 0;
+  const armUp    = (state === 'celebrate') ? -15 : 0;
+  ctx.fillStyle = coatColor;
+  ctx.save(); ctx.translate(3 * S, 17 * S); ctx.rotate(((-armSwing + armUp) * Math.PI) / 180); ctx.fillRect(-4 * S, 0, 5 * S, 13 * S); ctx.restore();
+  ctx.save(); ctx.translate(21 * S, 17 * S); ctx.rotate(((armSwing + armUp) * Math.PI) / 180); ctx.fillRect(0, 0, 5 * S, 13 * S); ctx.restore();
+  ctx.strokeStyle = 'rgba(80,140,220,0.6)';
+  ctx.lineWidth   = 1.5;
+  ctx.beginPath(); ctx.arc(12 * S, 20 * S, 5 * S, 0.3, Math.PI - 0.3); ctx.stroke();
+  ctx.fillStyle = '#c8a882';
+  ctx.fillRect(9 * S, 8 * S, 6 * S, 7 * S);
+  ctx.fillStyle = '#d4a87a';
+  ctx.beginPath(); ctx.arc(12 * S, 6 * S, 8 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = hairColor;
+  ctx.beginPath(); ctx.arc(12 * S, 2 * S, 8 * S, Math.PI, 0); ctx.fill();
+  ctx.fillRect(4 * S, -6 * S, 16 * S, 9 * S);
+  ctx.fillStyle = '#1a2a3a';
+  ctx.beginPath(); ctx.arc(9 * S,  6 * S, 1.2 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(15 * S, 6 * S, 1.2 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#8a5a3a';
+  ctx.lineWidth   = 1;
+  if (state === 'celebrate') {
+    ctx.beginPath(); ctx.arc(12 * S, 8 * S, 3 * S, 0.2, Math.PI - 0.2); ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(12 * S, 9 * S, 2.5 * S, 0.1, Math.PI - 0.1); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(100,180,255,0.7)';
+  ctx.fillRect(5 * S, 23 * S, 7 * S, 5 * S);
+  ctx.fillStyle = 'rgba(30,60,120,0.9)';
+  ctx.fillRect(6 * S, 24 * S, 5 * S, 1.5 * S);
+  ctx.fillRect(6 * S, 26.5 * S, 3 * S, 1 * S);
+  ctx.restore();
+}
+</script>
+</body>
+</html>
